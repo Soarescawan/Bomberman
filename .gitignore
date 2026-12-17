@@ -5,6 +5,10 @@ out/
 build/
 target/
 
+.gitignore
+Bomberman.iml
+.Bomberman.iml
+
 data/
 # Configurações do IntelliJ
 .idea/
