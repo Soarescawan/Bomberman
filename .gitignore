@@ -4,7 +4,7 @@
 out/
 build/
 target/
-docs/
+
 data/
 # Configurações do IntelliJ
 .idea/
@@ -20,5 +20,3 @@ Thumbs.db
 
 # Logs
 *.log
-*.docs
-*.ex
