@@ -78,4 +78,9 @@ class Jogador extends Entidade {
         }
         adicionarPontos(50);
     }
+
+    @Override
+    public void receberExplosao(Jogo jogo) {
+        jogo.perderUmaVida("Voce foi atingido pela explosao.");
+    }
 }

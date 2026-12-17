@@ -1,4 +1,7 @@
-class Posicao {
+import java.io.Serializable;
+
+class Posicao implements Serializable {
+    private static final long serialVersionUID = 1L;
     private final int linha;
     private final int coluna;
 

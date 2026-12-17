@@ -1,17 +1,57 @@
-@startuml diagrama_bomberman_terminal
-title Diagrama de Classes - Bomberman Terminal
+@startuml diagrama_bomberman
+title Diagrama de Classes - Bomberman
 skinparam ClassAttributeIconSize 0
 skinparam linetype ortho
 skinparam nodesep 60
-skinparam ranksep 80FACIL
+skinparam ranksep 80
 hide empty members
 set separator none
 
 class Principal {
     + {static} main(argumentos: String[]): void
-    - {static} iniciarJogo(leitor: Scanner): void
-    - {static} criarNovoJogo(leitor: Scanner): Jogo
 }
+
+class TelaBomberman {
+    + {static} iniciar(): void
+    - {static} iniciarNovoJogo(menu: JFrame): void
+    - {static} mostrarRanking(menu: JFrame): void
+    - {static} abrirPartida(jogo: Jogo): void
+    - {static} configurarTeclado(janela: JFrame, painel: PainelTabuleiro, status: JLabel, jogo: Jogo): void
+    - {static} atualizarStatus(status: JLabel, jogo: Jogo): void
+    - {static} finalizarPartida(janela: JFrame, jogo: Jogo): void
+}
+
+class PainelTabuleiro {
+    - {static} SPRITE_JOGADOR: BufferedImage
+    - {static} SPRITE_COMUM: BufferedImage
+    - {static} SPRITE_RASTREADOR: BufferedImage
+    - {static} SPRITE_SABOTADOR: BufferedImage
+    - jogo: Jogo
+
+    ~ PainelTabuleiro(jogo: Jogo)
+    - {static} carregarSprite(arquivo: String): BufferedImage
+    - {static} desenharSprite(g: Graphics2D, sprite: BufferedImage, x: int, y: int, celula: int): void
+    # paintComponent(graphics: Graphics): void
+}
+
+class JPanel <<Swing>>
+
+class Ranking {
+    - {static} CAMINHO_RANKING: Path
+    + {static} registrar(nome: String, pontos: int): void
+    + {static} exibir(): void
+    - {static} carregar(): List<Entrada>
+}
+
+class "Ranking.Entrada" as EntradaRanking {
+    - nome: String
+    - pontos: int
+    - Entrada(nome: String, pontos: int)
+    - getNome(): String
+    - getPontos(): int
+}
+
+interface Serializable <<Java>>
 
 class Jogo {
     - {static} CAMINHO_ULTIMO_MAPA: Path
@@ -31,11 +71,19 @@ class Jogo {
     - faseReiniciada: boolean
     - turno: int
     - mensagem: String
+    - threadsInimigosAtivas: boolean
+    - supervisorInimigos: Thread
+    - threadsInimigos: IdentityHashMap<Inimigo, Thread>
 
     - Jogo()
     + {static} novoJogo(nomeJogador: String, dificuldade: Dificuldade): Jogo
     + {static} vazio(): Jogo
     + executar(leitor: Scanner): void
+    + executarAcaoGrafica(comando: String): boolean
+    + avancarTurnoGrafico(): void
+    + iniciarThreadsInimigos(): void
+    - criarThreadInimigo(inimigo: Inimigo): Thread
+    + pararThreadsInimigos(): void
     - tratarComando(comando: String, leitor: Scanner): boolean
     - proximoTurno(): void
     - imprimirTela(): void
@@ -50,7 +98,8 @@ class Jogo {
     - moverInimigos(): void
     - causarDanoEmEntidadesNasChamas(): void
     - atualizarChamas(): void
-    - perderUmaVida(motivo: String): void
+    + removerInimigo(inimigo: Inimigo): void
+    + perderUmaVida(motivo: String): void
     - verificarVitoria(): void
     - menuFinal(leitor: Scanner): void
     + podeInimigoMoverPara(posicao: Posicao): boolean
@@ -68,6 +117,9 @@ class Jogo {
     + getBombas(): List<Bomba>
     + getChamas(): List<Chama>
     + getDepuracao(): boolean
+    + getFinalizado(): boolean
+    + getVenceu(): boolean
+    + getMensagem(): String
     + setDepuracao(depuracao: boolean): void
     + setTurno(turno: int): void
     + setDificuldade(dificuldade: Dificuldade): void
@@ -130,12 +182,13 @@ class Celula {
     + getTerreno(): Terreno
     + setTerreno(terreno: Terreno): void
     + setPoder(poder: Poder): void
-    + hasPoderEscondido(): boolean
+    + temPoderEscondido(): boolean
     + getPoderVisivel(): Poder
+    + getPoder(): Poder
     + removerPoder(): void
-    + hasSaida(): boolean
+    + temSaida(): boolean
     + setSaida(saida: boolean): void
-    + isSaidaRevelada(): boolean
+    + getSaidaRevelada(): boolean
     + revelarSaida(): void
     + copia(): Celula
 }
@@ -150,7 +203,7 @@ abstract class Entidade {
     # Entidade(posicao: Posicao)
     + getPosicao(): Posicao
     + setPosicao(posicao: Posicao): void
-    + receberExplosao(jogo: Jogo): void
+    + {abstract} receberExplosao(jogo: Jogo): void
 }
 
 class Jogador {
@@ -177,6 +230,7 @@ class Jogador {
     + setPontos(pontos: int): void
     + adicionarPontos(valor: int): void
     + aplicar(poder: Poder): void
+    + receberExplosao(jogo: Jogo): void
 }
 
 abstract class Inimigo {
@@ -185,6 +239,7 @@ abstract class Inimigo {
     + {abstract} agir(jogo: Jogo): void
     + {abstract} copia(): Inimigo
     # moverAleatoriamente(jogo: Jogo): void
+    + receberExplosao(jogo: Jogo): void
 }
 
 class InimigoComum {
@@ -219,7 +274,7 @@ class Bomba {
     + getTemporizador(): int
     + setTemporizador(temporizador: int): void
     + getRaio(): int
-    + isCamuflada(): boolean
+    + getCamuflada(): boolean
     + setCamuflada(camuflada: boolean): void
     + camuflar(): void
     + diminuirTemporizador(): void
@@ -297,16 +352,32 @@ exception ExcecaoLimiteBombas {
 class SalvamentoJogo {
     + {static} salvar(jogo: Jogo, caminho: Path): void
     + {static} carregar(caminho: Path): Jogo
-    - {static} salvarTabuleiro(escritor: BufferedWriter, tabuleiro: Tabuleiro): void
-    - {static} carregarLinhaTabuleiro(tabuleiro: Tabuleiro, linha: int, linhaTexto: String): void
-    - {static} criarInimigo(simbolo: char, posicao: Posicao): Inimigo
 }
 
-Principal ..> Jogo : cria/executa
+Principal ..> TelaBomberman : inicia
+TelaBomberman ..> Jogo : controla partida
+TelaBomberman ..> SalvamentoJogo
+TelaBomberman ..> Ranking
+TelaBomberman ..> PainelTabuleiro : cria e exibe
+PainelTabuleiro --|> JPanel
+PainelTabuleiro --> Jogo : consulta
+PainelTabuleiro ..> InimigoRastreador
+PainelTabuleiro ..> InimigoSabotador
+Ranking +-- EntradaRanking
 
-Jogo *-- "1" Tabuleiro
+Serializable <|.. Jogo
+Serializable <|.. Tabuleiro
+Serializable <|.. Celula
+Serializable <|.. Entidade
+Serializable <|.. Posicao
+Serializable <|.. Bomba
+Serializable <|.. Chama
+
+Jogo *-- "1" Tabuleiro : tabuleiro
+Jogo *-- "1" Tabuleiro : tabuleiroInicial
 Jogo *-- "1" Jogador
-Jogo *-- "0..*" Inimigo
+Jogo *-- "0..*" Inimigo : inimigos
+Jogo *-- "0..*" Inimigo : inimigosIniciais
 Jogo *-- "0..*" Bomba
 Jogo *-- "0..*" Chama
 Jogo --> "1" Dificuldade
@@ -315,6 +386,7 @@ Jogo ..> Direcao
 Jogo ..> FabricaMapa
 Jogo ..> AuxiliarMenuPrincipal
 Jogo ..> SalvamentoJogo
+Jogo ..> Ranking
 
 AuxiliarMenuPrincipal ..> Jogo : cria
 FabricaMapa ..> Jogo : cria
@@ -333,24 +405,21 @@ Celula --> "0..1" Poder
 Destrutivel <|.. Entidade
 Entidade <|-- Jogador
 Entidade <|-- Inimigo
-Entidade *-- "1" Posicao
+Entidade --> "1" Posicao : posicao
 
 Inimigo <|-- InimigoComum
 Inimigo <|-- InimigoRastreador
 Inimigo <|-- InimigoSabotador
 
-Bomba *-- "1" Posicao
-Chama *-- "1" Posicao
+Bomba --> "1" Posicao : posicao
+Chama --> "1" Posicao : posicao
 Posicao ..> Direcao
 
 ExcecaoJogo <|-- ExcecaoMovimentoInvalido
 ExcecaoJogo <|-- ExcecaoLimiteBombas
-ExcecaoJogo <.. Jogo : lanca
+Jogo ..> ExcecaoMovimentoInvalido : lanca
+Jogo ..> ExcecaoLimiteBombas : lanca
 
-SalvamentoJogo ..> Jogo
-SalvamentoJogo ..> Tabuleiro
-SalvamentoJogo ..> Celula
-SalvamentoJogo ..> Inimigo
-SalvamentoJogo ..> Bomba
+SalvamentoJogo ..> Jogo : serializa e desserializa
 
 @enduml

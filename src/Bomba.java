@@ -1,4 +1,7 @@
-class Bomba {
+import java.io.Serializable;
+
+class Bomba implements Serializable {
+    private static final long serialVersionUID = 1L;
     private final Posicao posicao;
     private int temporizador;
     private final int raio;

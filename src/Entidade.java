@@ -1,4 +1,7 @@
-abstract class Entidade implements Destrutivel {
+import java.io.Serializable;
+
+abstract class Entidade implements Destrutivel, Serializable {
+    private static final long serialVersionUID = 1L;
     private Posicao posicao;
 
     protected Entidade(Posicao posicao) {
@@ -14,6 +17,5 @@ abstract class Entidade implements Destrutivel {
     }
 
     @Override
-    public void receberExplosao(Jogo jogo) {
-    }
+    public abstract void receberExplosao(Jogo jogo);
 }

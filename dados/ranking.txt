@@ -1,0 +1,10 @@
+Jogadokue]r;1400
+Jogador;1300
+Jogador;1250
+Jogador;700
+Jogador;400
+Jogador;350
+Jogador;300
+Jogador;300
+Jogadokue]r;200
+Jogador;200

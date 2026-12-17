@@ -18,4 +18,9 @@ abstract class Inimigo extends Entidade {
             }
         }
     }
+
+    @Override
+    public void receberExplosao(Jogo jogo) {
+        jogo.removerInimigo(this);
+    }
 }

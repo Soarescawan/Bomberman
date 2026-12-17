@@ -1,10 +1,13 @@
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.IdentityHashMap;
 
-class Jogo {
+class Jogo implements Serializable {
+    private static final long serialVersionUID = 1L;
     private static final Path CAMINHO_ULTIMO_MAPA = Path.of("dados", "ultimo_mapa.txt");
 
     private Tabuleiro tabuleiro;
@@ -24,6 +27,10 @@ class Jogo {
     private int turno;
     private String mensagem;
 
+    private transient volatile boolean threadsInimigosAtivas;
+    private transient Thread supervisorInimigos;
+    private transient IdentityHashMap<Inimigo, Thread> threadsInimigos;
+
     private Jogo() {
         this.inimigos = new ArrayList<>();
         this.inimigosIniciais = new ArrayList<>();
@@ -31,6 +38,7 @@ class Jogo {
         this.chamas = new ArrayList<>();
         this.aleatorio = new Random();
         this.mensagem = "";
+        this.threadsInimigos = new IdentityHashMap<>();
     }
 
     public static Jogo novoJogo(String nomeJogador, Dificuldade dificuldade) {
@@ -62,14 +70,48 @@ class Jogo {
 
         if (venceu) {
             jogador.adicionarPontos(500);
+            int pontuacaoFinal = jogador.getPontos() + jogador.getVidas() * 100;
             System.out.println();
-            System.out.println("Voce venceu! Pontuacao final: " + (jogador.getPontos() + jogador.getVidas() * 100));
+            System.out.println("Voce venceu! Pontuacao final: " + pontuacaoFinal);
+            Ranking.registrar(jogador.getNome(), pontuacaoFinal);
         } else {
             System.out.println();
             System.out.println("Fim de jogo.");
+            Ranking.registrar(jogador.getNome(), jogador.getPontos());
         }
 
         menuFinal(leitor);
+    }
+
+    public synchronized boolean executarAcaoGrafica(String comando) {
+        try {
+            if (comando.equals("W") || comando.equals("A") || comando.equals("S") || comando.equals("D")) {
+                moverJogador(Direcao.peloComando(comando));
+                return true;
+            }
+            if (comando.equals("B")) {
+                plantarBomba();
+                return true;
+            }
+            if (comando.equals("E")) {
+                mensagem = "Voce esperou um turno.";
+                return true;
+            }
+            if (comando.equals("H")) {
+                mostrarDica();
+                return false;
+            }
+            if (comando.equals("DEPURACAO")) {
+                depuracao = !depuracao;
+                mensagem = "Depuracao " + (depuracao ? "ativada." : "desativada.");
+                return false;
+            }
+            mensagem = "Comando invalido.";
+            return false;
+        } catch (ExcecaoJogo excecao) {
+            mensagem = excecao.getMessage();
+            return false;
+        }
     }
 
     private boolean tratarComando(String comando, Scanner leitor) {
@@ -104,6 +146,105 @@ class Jogo {
         } catch (ExcecaoJogo excecao) {
             mensagem = excecao.getMessage();
             return false;
+        }
+    }
+
+    public synchronized void avancarTurnoGrafico() {
+        turno++;
+        faseReiniciada = false;
+        atualizarBombas();
+        if (faseReiniciada || finalizado) {
+            return;
+        }
+        causarDanoEmEntidadesNasChamas();
+        if (faseReiniciada || finalizado) {
+            return;
+        }
+        atualizarChamas();
+        verificarVitoria();
+    }
+
+    public void iniciarThreadsInimigos() {
+        synchronized (this) {
+            if (threadsInimigosAtivas) {
+                return;
+            }
+            threadsInimigosAtivas = true;
+            if (threadsInimigos == null) {
+                threadsInimigos = new IdentityHashMap<>();
+            }
+
+            supervisorInimigos = new Thread(() -> {
+                while (threadsInimigosAtivas && !finalizado) {
+                    synchronized (this) {
+                        for (Thread thread : new ArrayList<>(threadsInimigos.values())) {
+                            if (!thread.isAlive()) {
+                                for (Map.Entry<Inimigo, Thread> entrada : threadsInimigos.entrySet()) {
+                                    if (entrada.getValue() == thread) {
+                                        threadsInimigos.remove(entrada.getKey());
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        for (Map.Entry<Inimigo, Thread> entrada : new ArrayList<>(threadsInimigos.entrySet())) {
+                            if (!inimigos.contains(entrada.getKey())) {
+                                entrada.getValue().interrupt();
+                                threadsInimigos.remove(entrada.getKey());
+                            }
+                        }
+                        for (Inimigo inimigo : new ArrayList<>(inimigos)) {
+                            if (!threadsInimigos.containsKey(inimigo)) {
+                                Thread thread = criarThreadInimigo(inimigo);
+                                threadsInimigos.put(inimigo, thread);
+                                thread.start();
+                            }
+                        }
+                    }
+                    try {
+                        Thread.sleep(350);
+                    } catch (InterruptedException interrompida) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }, "Supervisor-Inimigos");
+            supervisorInimigos.setDaemon(true);
+            supervisorInimigos.start();
+        }
+    }
+
+    private Thread criarThreadInimigo(Inimigo inimigo) {
+        Thread thread = new Thread(() -> {
+            int atraso = 550 + Math.abs(inimigo.hashCode() % 350);
+            while (threadsInimigosAtivas && !finalizado && !Thread.currentThread().isInterrupted()) {
+                try {
+                    Thread.sleep(atraso);
+                } catch (InterruptedException interrompida) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                synchronized (this) {
+                    if (threadsInimigosAtivas && !finalizado && inimigos.contains(inimigo)) {
+                        inimigo.agir(this);
+                    }
+                }
+            }
+        }, "Inimigo-" + inimigo.getSimbolo() + "-" + inimigo.hashCode());
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    public synchronized void pararThreadsInimigos() {
+        threadsInimigosAtivas = false;
+        if (supervisorInimigos != null) {
+            supervisorInimigos.interrupt();
+        }
+        if (threadsInimigos != null) {
+            for (Thread thread : threadsInimigos.values()) {
+                thread.interrupt();
+            }
+            threadsInimigos.clear();
         }
     }
 
@@ -304,13 +445,12 @@ class Jogo {
                 derrotados.add(inimigo);
             }
         }
-        inimigos.removeAll(derrotados);
-        if (!derrotados.isEmpty()) {
-            jogador.adicionarPontos(derrotados.size() * 100);
+        for (Inimigo inimigo : derrotados) {
+            inimigo.receberExplosao(this);
         }
 
         if (posicoesContem(explosao, jogador.getPosicao())) {
-            perderUmaVida("Voce foi atingido pela explosao.");
+            jogador.receberExplosao(this);
         } else {
             mensagem = "Bomba detonou.";
         }
@@ -375,12 +515,11 @@ class Jogo {
                 derrotados.add(inimigo);
             }
         }
-        inimigos.removeAll(derrotados);
-        if (!derrotados.isEmpty()) {
-            jogador.adicionarPontos(derrotados.size() * 100);
+        for (Inimigo inimigo : derrotados) {
+            inimigo.receberExplosao(this);
         }
         if (chamaEm(jogador.getPosicao())) {
-            perderUmaVida("Voce pisou no fogo.");
+            jogador.receberExplosao(this);
         }
     }
 
@@ -395,7 +534,13 @@ class Jogo {
         chamas.removeAll(expiradas);
     }
 
-    private void perderUmaVida(String motivo) {
+    public void removerInimigo(Inimigo inimigo) {
+        if (inimigos.remove(inimigo)) {
+            jogador.adicionarPontos(100);
+        }
+    }
+
+    public void perderUmaVida(String motivo) {
         jogador.perderUmaVida();
         if (jogador.getVidas() <= 0) {
             finalizado = true;
@@ -660,6 +805,18 @@ class Jogo {
         } catch (IOException excecao) {
             mensagem = "Nao foi possivel salvar o mapa gerado em arquivo ";
         }
+    }
+
+    public boolean getFinalizado() {
+        return finalizado;
+    }
+
+    public boolean getVenceu() {
+        return venceu;
+    }
+
+    public String getMensagem() {
+        return mensagem;
     }
 
     public static Jogo vazio() {

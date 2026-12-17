@@ -1,4 +1,8 @@
-class Celula {
+import java.io.Serializable;
+
+class Celula implements Serializable {
+    private static final long serialVersionUID = 1L;
+    
     private Terreno terreno;
     private Poder poder;
     private boolean saida;
@@ -49,6 +53,10 @@ class Celula {
 
     public void revelarSaida() {
         saidaRevelada = true;
+    }
+
+    public Poder getPoder() {
+        return poder;
     }
 
     public Celula copia() {

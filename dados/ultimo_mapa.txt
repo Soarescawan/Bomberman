@@ -1,16 +1,16 @@
-# Ultimo mapa gerado pelo jogo
+ Ultimo mapa gerado  
 XXXXXXXXXXXXXXX
-XP........#.#.X
-X.X#X#X.X.X.X#X
-X..#..#.##.##.X
-X#X.X#X.X#XCX.X
-X.#..#......#CX
-X.X#X.X.X.X#X#X
-X#..##R#.#####X
-X#X.X#X#X.X.XCX
-X.#.....R.....X
-X.X.XSX.X#X#X#X
-X....###......X
-X.X.X.X.X.X.X.X
-X##..#..#..#.#X
+XP..#.#.#.....X
+X.X.X#X#X#X.X#X
+X....##..#..##X
+X.X.X.X.X.X#X#X
+X.#...#.#..#..X
+X#X.X#X#X#X.X.X
+X..#..#..C.#.#X
+X.X.X.X.X#X.X#X
+X.####...#.#..X
+X#X#X#XCX.X.X.X
+X#.#..###.C.R#X
+X.X#X.X#X.X.X.X
+X..#.#.#.####.X
 XXXXXXXXXXXXXXX
